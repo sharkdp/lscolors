@@ -16,7 +16,7 @@ compile_error!(
     "one feature must be enabled: ansi_term, nu-ansi-term, crossterm, gnu_legacy, owo-colors"
 );
 
-fn print_path(handle: &mut dyn Write, ls_colors: &LsColors, path: &str) -> io::Result<()> {
+fn write_path(handle: &mut dyn Write, ls_colors: &LsColors, path: &str) -> io::Result<()> {
     for (component, style) in ls_colors.style_for_path_components(Path::new(path)) {
         #[cfg(any(feature = "nu-ansi-term", feature = "gnu_legacy"))]
         {
@@ -42,9 +42,29 @@ fn print_path(handle: &mut dyn Write, ls_colors: &LsColors, path: &str) -> io::R
             write!(handle, "{}", component.to_string_lossy().style(ansi_style))?;
         }
     }
-    writeln!(handle)?;
-
     Ok(())
+}
+
+fn write_input_path(handle: &mut dyn Write, ls_colors: &LsColors, line: &str) -> io::Result<()> {
+    let after_indent = line.trim_start_matches([' ', '\t']);
+    let trimmed = after_indent.trim_end_matches([' ', '\t']);
+    if trimmed.is_empty() || trimmed == line {
+        return write_path(handle, ls_colors, line);
+    }
+
+    // Keep an existing literal path, including a symlink with a missing target.
+    let original = Path::new(line).symlink_metadata();
+    if original.is_ok()
+        || original.is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
+        || Path::new(trimmed).symlink_metadata().is_err()
+    {
+        return write_path(handle, ls_colors, line);
+    }
+
+    let indent_len = line.len() - after_indent.len();
+    handle.write_all(&line.as_bytes()[..indent_len])?;
+    write_path(handle, ls_colors, trimmed)?;
+    handle.write_all(&after_indent.as_bytes()[trimmed.len()..])
 }
 
 fn run() -> io::Result<()> {
@@ -60,7 +80,8 @@ fn run() -> io::Result<()> {
         args.next();
 
         for arg in args {
-            print_path(&mut stdout, &ls_colors, &arg)?;
+            write_path(&mut stdout, &ls_colors, &arg)?;
+            writeln!(stdout)?;
         }
     } else {
         let stdin = io::stdin();
@@ -74,7 +95,8 @@ fn run() -> io::Result<()> {
             let path_str = String::from_utf8_lossy(&buf[..(buf.len() - 1)]);
             #[cfg(windows)]
             let path_str = path_str.trim_end_matches('\r');
-            print_path(&mut stdout, &ls_colors, path_str.as_ref())?;
+            write_input_path(&mut stdout, &ls_colors, path_str.as_ref())?;
+            writeln!(stdout)?;
 
             buf.clear();
         }
