@@ -71,7 +71,8 @@ fn run() -> io::Result<()> {
                 break;
             }
 
-            let path_str = String::from_utf8_lossy(&buf[..(buf.len() - 1)]);
+            let line = buf.strip_suffix(b"\n").unwrap_or(&buf);
+            let path_str = String::from_utf8_lossy(line);
             #[cfg(windows)]
             let path_str = path_str.trim_end_matches('\r');
             print_path(&mut stdout, &ls_colors, path_str.as_ref())?;
