@@ -41,6 +41,17 @@ fn preserves_indentation_and_literal_paths_in_stdin() {
     ]
     .concat();
     assert_eq!(render_stdin(dir, "\t  folder \t"), expected);
+    for suffix in ["/", "/.", "/./", "//"] {
+        let line = format!("\tfolder{suffix} ");
+        let expected = [
+            b"\t",
+            rendered_folder.strip_suffix(b"\n").unwrap(),
+            suffix.as_bytes(),
+            b" \n",
+        ]
+        .concat();
+        assert_eq!(render_stdin(dir, &line), expected);
+    }
     assert_eq!(render_stdin(dir, " folder "), render_arg(dir, " folder "));
     assert_eq!(render_stdin(dir, " missing "), render_arg(dir, " missing "));
 }

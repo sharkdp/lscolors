@@ -64,7 +64,19 @@ fn write_input_path(handle: &mut dyn Write, ls_colors: &LsColors, line: &str) ->
     let indent_len = line.len() - after_indent.len();
     handle.write_all(&line.as_bytes()[..indent_len])?;
     write_path(handle, ls_colors, trimmed)?;
-    handle.write_all(&after_indent.as_bytes()[trimmed.len()..])
+    // Path components omit trailing separators and current-directory
+    // components. Keep that text before restoring the trailing whitespace.
+    let mut end = trimmed;
+    while let Some(shorter) = end
+        .strip_suffix(std::path::is_separator)
+        .or_else(|| end.strip_suffix('.'))
+    {
+        if Path::new(shorter) != Path::new(end) {
+            break;
+        }
+        end = shorter;
+    }
+    handle.write_all(&after_indent.as_bytes()[end.len()..])
 }
 
 fn run() -> io::Result<()> {
