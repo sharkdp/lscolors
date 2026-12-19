@@ -45,6 +45,10 @@ can be used to colorize the output of other commands:
 > rg foo -l | lscolors
 ```
 
+For piped input, leading and trailing spaces or tabs stay in the output.
+If a line does not name an existing path, lscolors can use the path inside
+that whitespace to pick the colors, provided that path exists.
+
 You can install it by running `cargo install lscolors` or by downloading one
 of the prebuilt binaries from the [release page](https://github.com/sharkdp/lscolors/releases).
 If you want to build the application from source, you can run
