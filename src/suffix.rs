@@ -57,23 +57,30 @@ impl AsRef<[u8]> for SuffixKey {
     }
 }
 
+/// A parsed style and whether an unstyled match explicitly turns off the fallback.
+#[derive(Debug, Clone, PartialEq)]
+struct SuffixStyle {
+    style: Option<Style>,
+    reset: bool,
+}
+
 /// A [SuffixMap] builder.
 #[derive(Debug, Default)]
 pub struct SuffixMapBuilder {
     /// The list of keys, in order.
     keys: Vec<SuffixKey>,
     /// The list of styles, in order.
-    styles: Vec<Option<Style>>,
+    styles: Vec<SuffixStyle>,
     /// The length of the longest suffix, in bytes.
     max_len: usize,
 }
 
 impl SuffixMapBuilder {
     /// Add a new suffix to the map.
-    pub fn push(&mut self, suffix: impl AsRef<[u8]>, style: Option<Style>) {
+    pub fn push(&mut self, suffix: impl AsRef<[u8]>, style: Option<Style>, reset: bool) {
         let suffix = suffix.as_ref();
         self.keys.push(SuffixKey::new(suffix));
-        self.styles.push(style);
+        self.styles.push(SuffixStyle { style, reset });
         self.max_len = self.max_len.max(suffix.len());
     }
 
@@ -151,7 +158,7 @@ pub struct SuffixMap {
     /// Case-insensitive suffixes.
     ci_matcher: AhoCorasick,
     /// List of styles (indexed by cs_matcher IDs)
-    styles: Vec<Option<Style>>,
+    styles: Vec<SuffixStyle>,
     /// Map from ci_matcher to cs_matcher IDs.
     ci_ids: Vec<usize>,
     /// The length of the longest suffix, in bytes.
@@ -159,8 +166,8 @@ pub struct SuffixMap {
 }
 
 impl SuffixMap {
-    /// Get the style for a matching suffix, if one exists.
-    pub fn get(&self, name: impl AsRef<[u8]>) -> Option<&Style> {
+    /// A matching suffix may explicitly disable styling (`Some(None)`).
+    pub fn get(&self, name: impl AsRef<[u8]>) -> Option<Option<&Style>> {
         let name = name.as_ref();
 
         // Split off only the longest suffix necessary
@@ -195,7 +202,12 @@ impl SuffixMap {
             (_, Some(ci)) => ci,
             (_, _) => return None,
         };
-        self.styles[i].as_ref()
+        let rule = &self.styles[i];
+        if rule.reset {
+            Some(None)
+        } else {
+            rule.style.as_ref().map(Some)
+        }
     }
 
     /// Get the index of a match in a single matcher.

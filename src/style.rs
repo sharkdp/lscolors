@@ -271,9 +271,13 @@ pub struct Style {
 }
 
 impl Style {
+    pub(crate) fn is_reset_sequence(code: &str) -> bool {
+        matches!(code, "" | "0" | "00")
+    }
+
     /// Parse ANSI escape sequences like `38;2;255;0;100;1;4` (pink, bold, underlined).
     pub fn from_ansi_sequence(code: &str) -> Option<Style> {
-        if code.is_empty() || code == "0" || code == "00" {
+        if Self::is_reset_sequence(code) {
             return None;
         }
 
