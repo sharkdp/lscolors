@@ -246,7 +246,8 @@ impl LsColorsBuilder {
             if let Some([entry, ansi_style]) = parts.get(0..2) {
                 let style = Style::from_ansi_sequence(ansi_style);
                 if let Some(suffix) = entry.strip_prefix('*') {
-                    self.suffixes.push(suffix, style);
+                    self.suffixes
+                        .push(suffix, style, Style::is_reset_sequence(ansi_style));
                 } else if let Some(indicator) = Indicator::from(entry) {
                     if let Some(style) = style {
                         self.indicator_mapping.insert(indicator, style);
@@ -449,8 +450,8 @@ impl LsColors {
             // Note: using '.to_str()' here means that filename
             // matching will not work with invalid-UTF-8 paths.
             let filename = file.file_name();
-            if let Some(style) = self.style_for_str(filename.to_str()?) {
-                return Some(style);
+            if let Some(style) = self.suffixes.get(filename.to_str()?) {
+                return style;
             }
         }
 
@@ -459,7 +460,7 @@ impl LsColors {
 
     /// Get the ANSI style for a string. This does not have to be a valid filepath.
     pub fn style_for_str(&self, file_str: &str) -> Option<&Style> {
-        self.suffixes.get(file_str)
+        self.suffixes.get(file_str).flatten()
     }
 
     /// Get the ANSI style for a path, given the corresponding `Metadata` struct.
@@ -868,6 +869,39 @@ mod tests {
         let lscolors = LsColors::from_string("*.png=01;35:*.png=0");
         let style = lscolors.style_for_path(&tmp_file);
         assert_eq!(None, style);
+    }
+
+    #[test]
+    fn disabled_suffix_does_not_fall_back() {
+        let dir = temp_dir();
+        let matched = create_file(dir.path().join("report.log"));
+        let unmatched = create_file(dir.path().join("report.txt"));
+
+        for setting in ["fi=31", "no=31"] {
+            for reset in ["", "0", "00"] {
+                let lscolors = LsColors::from_string(&format!("{setting}:*.log=32:*.log={reset}"));
+                assert_eq!(lscolors.style_for_path(&matched), None);
+                let style = lscolors.style_for_path(&unmatched).unwrap();
+                assert_eq!(style.foreground, Some(Color::Red));
+            }
+        }
+
+        // An invalid suffix value still falls back to the regular-file style.
+        let lscolors = LsColors::from_string("fi=31:*.log=32:*.log=invalid");
+        assert_eq!(
+            lscolors.style_for_path(&matched).unwrap().foreground,
+            Some(Color::Red)
+        );
+        assert_eq!(lscolors.style_for_str("report.log"), None);
+
+        // Different actions for two case variants must stay case-sensitive.
+        let lscolors = LsColors::from_string("fi=31:*.LOG=invalid:*.log=0");
+        assert_eq!(lscolors.style_for_path(&matched), None);
+        let uppercase = create_file(dir.path().join("report.LOG"));
+        assert_eq!(
+            lscolors.style_for_path(&uppercase).unwrap().foreground,
+            Some(Color::Red)
+        );
     }
 
     #[test]
